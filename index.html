@@ -1,0 +1,1257 @@
+<!doctype html>
+<!--
+  住宅 3D 鸟瞰户型图（单文件版）
+  直接双击本文件即可打开；若浏览器限制 file:// 加载 ES Module，请在本文件目录运行：
+  python3 -m http.server 8000
+  然后访问 http://localhost:8000/
+
+  图纸未标注处的合理推断：
+  1. 外墙 200 mm、内墙 120 mm、层高 2700 mm，门高 2100 mm。
+  2. 入户门 900 mm、餐厅/厨房门 900 mm、卫生间门 800 mm。
+  3. 北窗宽约 2.10/1.95 m；卫浴洗手台镜面上方设 0.85 m 高位小窗；南向采用落地玻璃。
+  4. 东侧入户凹口取图纸标注 1250 mm；家具采用常见住宅尺度并避让主要动线。
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>现代轻奢复式住宅 · 3D 俯瞰户型</title>
+  <style>
+    :root {
+      --ink: #282a29;
+      --muted: #777873;
+      --paper: rgba(250, 248, 243, .88);
+      --paper-solid: #faf8f3;
+      --line: rgba(49, 49, 45, .13);
+      --gold: #a88a5c;
+      --on: #7d765f;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      color: var(--ink);
+      background: #e9e7e1;
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    #scene { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .brand {
+      position: fixed; z-index: 5; left: 28px; top: 24px;
+      pointer-events: none;
+    }
+    .eyebrow {
+      margin: 0 0 7px; color: var(--gold); font-size: 10px;
+      font-weight: 700; letter-spacing: .23em; text-transform: uppercase;
+    }
+    h1 {
+      margin: 0; font-family: Georgia, "Songti SC", serif; font-size: clamp(22px, 2.5vw, 38px);
+      font-weight: 400; letter-spacing: .02em; line-height: 1.15;
+    }
+    .subtitle { margin: 8px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+    .panel {
+      position: fixed; z-index: 8; top: 22px; right: 22px; width: 252px;
+      max-height: calc(100vh - 44px); overflow: auto; padding: 18px;
+      background: var(--paper); border: 1px solid rgba(255,255,255,.65);
+      border-radius: 18px; box-shadow: 0 18px 45px rgba(50,45,35,.12);
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .panel h2 { margin: 0; font-size: 12px; letter-spacing: .16em; font-weight: 700; }
+    .panel small { color: var(--muted); font-size: 10px; }
+    .button-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 15px; }
+    .level-control {
+      display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px;
+      margin: 0 0 15px; padding: 11px 0 14px; border-bottom: 1px solid var(--line);
+      font-size: 11px;
+    }
+    .level-control select {
+      width: 100%; border: 1px solid var(--line); border-radius: 9px;
+      padding: 8px 28px 8px 10px; color: var(--ink); background: rgba(255,255,255,.72);
+      font: inherit; font-size: 11px; cursor: pointer;
+    }
+    .level-control select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    button {
+      appearance: none; border: 1px solid var(--line); border-radius: 9px;
+      padding: 9px 7px; color: var(--ink); background: rgba(255,255,255,.58);
+      font: inherit; font-size: 11px; cursor: pointer; transition: .18s ease;
+    }
+    button:hover { border-color: rgba(168,138,92,.55); background: #fff; transform: translateY(-1px); }
+    button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .switches { border-top: 1px solid var(--line); }
+    .switch-row {
+      min-height: 37px; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; border-bottom: 1px solid var(--line); font-size: 11px;
+    }
+    .switch {
+      width: 34px; height: 19px; border: 0; border-radius: 99px; padding: 2px;
+      background: #c8c7c1; box-shadow: inset 0 0 0 1px rgba(0,0,0,.05);
+    }
+    .switch::after {
+      content: ""; display: block; width: 15px; height: 15px; border-radius: 50%;
+      background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); transition: transform .2s;
+    }
+    .switch[aria-pressed="true"] { background: var(--on); }
+    .switch[aria-pressed="true"]::after { transform: translateX(15px); }
+    .legend {
+      position: fixed; z-index: 5; left: 24px; bottom: 22px; width: min(330px, calc(100vw - 48px));
+      padding: 15px 17px; border-radius: 15px; background: rgba(250,248,243,.82);
+      border: 1px solid rgba(255,255,255,.62); box-shadow: 0 12px 34px rgba(50,45,35,.1);
+      backdrop-filter: blur(15px); pointer-events: none;
+    }
+    .legend-title { margin-bottom: 9px; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+    .room-list { display: flex; flex-wrap: wrap; gap: 6px 13px; color: #64645f; font-size: 10px; }
+    .room-list span::before {
+      content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px;
+      border-radius: 50%; background: var(--gold); vertical-align: 1px;
+    }
+    .hint { margin-top: 10px; color: #898983; font-size: 9px; letter-spacing: .02em; }
+    .loading {
+      position: fixed; z-index: 20; inset: 0; display: grid; place-items: center;
+      background: #eeece6; transition: opacity .5s ease, visibility .5s;
+    }
+    .loading.done { opacity: 0; visibility: hidden; }
+    .loading-mark { text-align: center; color: #6f6a5e; font: 12px Georgia, serif; letter-spacing: .18em; }
+    .loading-mark::before {
+      content: ""; display: block; width: 34px; height: 34px; margin: 0 auto 14px;
+      border: 1px solid rgba(168,138,92,.28); border-top-color: var(--gold);
+      border-radius: 50%; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error {
+      display: none; position: fixed; z-index: 30; left: 50%; top: 50%; width: min(520px, calc(100vw - 40px));
+      transform: translate(-50%,-50%); padding: 22px; border-radius: 14px;
+      background: #fffaf2; box-shadow: 0 20px 60px rgba(0,0,0,.2); line-height: 1.7; font-size: 13px;
+    }
+    @media (max-width: 720px) {
+      .brand { left: 17px; top: 16px; }
+      .subtitle { display: none; }
+      .panel { top: auto; right: 12px; bottom: 12px; width: 210px; max-height: 46vh; padding: 13px; }
+      .legend { left: 12px; bottom: 12px; width: calc(100vw - 246px); min-width: 112px; padding: 11px; }
+      .room-list { display: grid; gap: 4px; }
+      .hint { display: none; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene" aria-label="可旋转缩放的住宅 3D 户型模型"></div>
+  <header class="brand">
+    <p class="eyebrow">Residential Study · 01</p>
+    <h1>现代轻奢复式住宅</h1>
+    <p class="subtitle">双层叠加 3D 俯瞰 · 建筑尺寸按 1 mm = 0.001 单位换算</p>
+  </header>
+
+  <aside class="panel" aria-label="视图控制">
+    <div class="panel-head"><h2>空间控制</h2><small>VIEW 01</small></div>
+    <div class="button-grid">
+      <button data-view="reset">重置视角</button>
+      <button data-view="top">正俯视</button>
+      <button data-view="se">东南鸟瞰</button>
+      <button data-view="sw">西南鸟瞰</button>
+    </div>
+    <label class="level-control">
+      <span>查看楼层</span>
+      <select id="level-view" aria-label="选择需要查看的楼层">
+        <option value="all">全部楼层</option>
+        <option value="ground">仅一层</option>
+        <option value="upper">仅二层</option>
+      </select>
+    </label>
+    <div class="switches">
+      <div class="switch-row"><span>墙体</span><button class="switch" data-toggle="walls" aria-label="显示或隐藏墙体" aria-pressed="true"></button></div>
+      <div class="switch-row"><span>家具</span><button class="switch" data-toggle="furniture" aria-label="显示或隐藏家具" aria-pressed="true"></button></div>
+      <div class="switch-row"><span>屋顶</span><button class="switch" data-toggle="roof" aria-label="显示或隐藏屋顶" aria-pressed="false"></button></div>
+      <div class="switch-row"><span>尺寸标记</span><button class="switch" data-toggle="dimensions" aria-label="显示或隐藏尺寸" aria-pressed="true"></button></div>
+      <div class="switch-row"><span>完整墙高</span><button class="switch" data-toggle="fullHeight" aria-label="切换完整墙高或半高墙" aria-pressed="false"></button></div>
+      <div class="switch-row"><span>实时阴影</span><button class="switch" data-toggle="shadows" aria-label="开启或关闭阴影" aria-pressed="true"></button></div>
+      <div class="switch-row"><span>自动旋转</span><button class="switch" data-toggle="rotate" aria-label="开启或关闭自动旋转" aria-pressed="false"></button></div>
+    </div>
+  </aside>
+
+  <aside class="legend">
+    <div class="legend-title">空间图例</div>
+    <div class="room-list">
+      <span>餐厅</span><span>厨房</span><span>卫生间</span><span>客厅</span>
+      <span>阳台</span><span>L 形楼梯</span><span>入户区</span>
+      <span>二楼书房</span><span>二楼过道</span><span>更衣室</span><span>双卧室</span>
+    </div>
+    <div class="hint">二楼设书房、过道、更衣室、大卫生间和双卧室，楼梯上方挑空 · 左键旋转 · 滚轮缩放 · 右键平移</div>
+  </aside>
+  <div class="loading"><div class="loading-mark">正在构筑空间</div></div>
+  <div class="error" role="alert"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // 全部建筑关键尺寸集中于此，单位均为米（由图纸 mm × 0.001 转换）。
+    const PLAN = Object.freeze({
+      wallHeight: 2.7,
+      displayWallHeight: 1.42,
+      outerWallThickness: 0.2,
+      innerWallThickness: 0.12,
+      doorHeight: 2.1,
+      entranceDoorWidth: 0.9,
+      roomDoorWidth: 0.9,
+      bathroomDoorWidth: 0.8,
+
+      diningWidth: 3.75,
+      kitchenWidth: 3.25,
+      northDepth: 3.5,
+      middleDepth: 2.25,
+      livingDepth: 4.75,
+      southDepth: 1.62,
+
+      southWestWidth: 3.75,
+      southEastWidth: 4.5,
+      bathroomWidth: 2.12,
+      middleWallWidth: 1.509,
+      entranceRecessWidth: 1.25,
+
+      northWidth: 7.0,
+      southWidth: 8.25,
+      totalDepth: 12.12,
+      diningWindowStart: 0.65,
+      diningWindowWidth: 2.10,
+      kitchenWindowStart: 4.40,
+      kitchenWindowWidth: 1.95,
+      zSouthAnnex: 1.62,
+      zLivingNorth: 6.37,
+      zMiddleNorth: 8.62,
+      floorThickness: 0.12
+    });
+
+    const COLORS = {
+      wall: 0xf3efe6, wallEdge: 0xd8d0c2, wood: 0xc7a67d, paleWood: 0xd8c2a2,
+      walnut: 0x7a5c43, stone: 0xd9d6cf, tile: 0xc9c9c4, dark: 0x272826,
+      metal: 0x2c2d2c, gold: 0xb59a69, cream: 0xd8cabb, sofa: 0xd5cdc0,
+      glass: 0x9ec4c8, green: 0x62785c, white: 0xf8f6f0
+    };
+
+    let scene, camera, renderer, controls, clock, modelRoot, upperLevelRoot;
+    let wallsGroup, windowsGroup, furnitureGroup, dimensionsGroup, roofGroup, doorsGroup;
+    let upperGroups = null;
+    let shadowLight, cameraTween = null;
+    const container = document.querySelector("#scene");
+    // 原模型关注点 x=4.05；模型真实镜像后，对应的世界坐标也同步镜像。
+    const VIEW_TARGET_X = PLAN.southWidth - 4.05;
+    // 上层楼板厚 120 mm，楼板底面与下层 2.7 m 墙顶严格相接。
+    const LEVEL_HEIGHT = PLAN.wallHeight + PLAN.floorThickness;
+    const VIEW_TARGET_Y = LEVEL_HEIGHT * .82;
+    const state = {
+      walls: true, furniture: true, roof: false, dimensions: true,
+      fullHeight: false, shadows: true, rotate: false, level: "all"
+    };
+
+    const mat = (color, roughness = .72, metalness = .02) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const materials = {
+      wall: mat(COLORS.wall, .88), wallEdge: mat(COLORS.wallEdge, .9),
+      wood: mat(COLORS.wood, .66), paleWood: mat(COLORS.paleWood, .76),
+      walnut: mat(COLORS.walnut, .58), stone: mat(COLORS.stone, .64),
+      tile: mat(COLORS.tile, .8), dark: mat(COLORS.dark, .48, .18),
+      metal: mat(COLORS.metal, .34, .55), gold: mat(COLORS.gold, .3, .58),
+      cream: mat(COLORS.cream, .82), sofa: mat(COLORS.sofa, .92),
+      white: mat(COLORS.white, .82), green: mat(COLORS.green, .9),
+      glass: new THREE.MeshPhysicalMaterial({
+        color: COLORS.glass, transparent: true, opacity: .3, roughness: .08,
+        metalness: 0, transmission: .35, side: THREE.DoubleSide
+      })
+    };
+
+    function box(w, h, d, material, x, y, z, parent = furnitureGroup, cast = true) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function cylinder(r, h, material, x, y, z, parent = furnitureGroup, sides = 24) {
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, sides), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xe9e7e1);
+      scene.fog = new THREE.Fog(0xe9e7e1, 22, 42);
+      clock = new THREE.Clock();
+
+      camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, .05, 100);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", alpha: false });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      container.appendChild(renderer.domElement);
+
+      modelRoot = new THREE.Group();
+      wallsGroup = new THREE.Group();
+      windowsGroup = new THREE.Group();
+      furnitureGroup = new THREE.Group();
+      dimensionsGroup = new THREE.Group();
+      roofGroup = new THREE.Group();
+      doorsGroup = new THREE.Group();
+      wallsGroup.name = "wallsGroup";
+      windowsGroup.name = "windowsGroup";
+      furnitureGroup.name = "furnitureGroup";
+      dimensionsGroup.name = "dimensionsGroup";
+      roofGroup.name = "roofGroup";
+      doorsGroup.name = "doorsGroup";
+      modelRoot.add(wallsGroup, windowsGroup, furnitureGroup, dimensionsGroup, roofGroup, doorsGroup);
+      // 将完整模型围绕 8.25 m 总宽中心做真实水平对称；相机保持标准坐标与正常拖拽方向。
+      modelRoot.scale.x = -1;
+      modelRoot.position.x = PLAN.southWidth;
+      scene.add(modelRoot);
+
+      createFloor();
+      createWalls();
+      createDiningRoomFurniture();
+      createKitchenFurniture();
+      createBathroomFurniture();
+      createStairs();
+      createLivingRoomFurniture();
+      createBalconyFurniture();
+      createDimensions();
+      createUpperFloor();
+      setupLights();
+      setupControls();
+      setupGUI();
+      resetCamera(false);
+
+      window.addEventListener("resize", onResize);
+      requestAnimationFrame(() => document.querySelector(".loading").classList.add("done"));
+      animate();
+    }
+
+    function createUpperFloor() {
+      // 二楼按右侧图纸独立建模，不再复制一楼的房间与家具。
+      roofGroup.visible = false;
+      upperLevelRoot = new THREE.Group();
+      upperLevelRoot.name = "upperLevelRoot";
+      upperLevelRoot.scale.x = -1;
+      upperLevelRoot.position.x = PLAN.southWidth;
+      upperLevelRoot.position.y = LEVEL_HEIGHT;
+      ["walls","windows","furniture","roof","doors"].forEach(key => {
+        const group = new THREE.Group();
+        group.name = `${key}Group`;
+        upperLevelRoot.add(group);
+      });
+      upperGroups = {
+        walls: upperLevelRoot.getObjectByName("wallsGroup"),
+        windows: upperLevelRoot.getObjectByName("windowsGroup"),
+        furniture: upperLevelRoot.getObjectByName("furnitureGroup"),
+        roof: upperLevelRoot.getObjectByName("roofGroup"),
+        doors: upperLevelRoot.getObjectByName("doorsGroup")
+      };
+
+      // 主卧门前的横向洞口保持原有南北深度，仅从主卧一侧向更衣室方向
+      // 收短东西长度至原来的 1/2；竖向楼梯到达更衣室门口的部分保持完整镂空。
+      const stairVoid = [[5.275,7.48],[7.05,7.48],[7.05,10.55],[5.95,10.55],[5.95,8.60],[5.275,8.60]];
+      const upperOutline = [[3.75,0],[8.25,0],[8.25,6.25],[9.50,6.25],[9.50,12.12],
+        [0,12.12],[0,1.62],[3.75,1.62]];
+      floorShape(upperOutline, materials.stone, 0, upperLevelRoot, [stairVoid]);
+      const fy = .012;
+      floorShape([[.1,8.72],[3.65,8.72],[3.65,12.02],[.1,12.02]], materials.paleWood, fy, upperLevelRoot);
+      floorShape([[7.1,6.35],[9.4,6.35],[9.4,12.02],[7.1,12.02]], materials.paleWood, fy, upperLevelRoot);
+      floorShape([[.1,5.22],[2.02,5.22],[2.02,8.52],[.1,8.52]], materials.tile, fy, upperLevelRoot);
+      floorShape([[.1,1.72],[3.65,1.72],[3.65,5.02],[.1,5.02]], materials.paleWood, fy, upperLevelRoot);
+      floorShape([[3.85,1.72],[8.15,1.72],[8.15,6.15],[3.85,6.15]], materials.paleWood, fy, upperLevelRoot);
+
+      createUpperWalls();
+      createUpperFurniture();
+      createUpperRoof(upperOutline);
+      scene.add(upperLevelRoot);
+    }
+
+    function floorShape(points, material, y = 0, parent = modelRoot, holes = []) {
+      const shape = new THREE.Shape();
+      shape.moveTo(points[0][0], points[0][1]);
+      points.slice(1).forEach(p => shape.lineTo(p[0], p[1]));
+      shape.closePath();
+      holes.forEach(points => {
+        const hole = new THREE.Path();
+        hole.moveTo(points[0][0], points[0][1]);
+        points.slice(1).forEach(p => hole.lineTo(p[0], p[1]));
+        hole.closePath();
+        shape.holes.push(hole);
+      });
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: PLAN.floorThickness, bevelEnabled: false });
+      geo.rotateX(Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.y = y;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function createFloor() {
+      // 总体轮廓：东北角因 1.25 m 入户凹口收进；西南 L 形玻璃外区域不属于户型。
+      floorShape([[3.75,0],[8.25,0],[8.25,6.37],[7,6.37],[7,12.12],[0,12.12],[0,1.62],[3.75,1.62]], materials.stone, 0);
+      // 各空间薄饰面，略高于结构层以避免闪烁。
+      const finishY = .012;
+      floorShape([[.1,8.62],[3.75,8.62],[3.75,12.02],[.1,12.02]], materials.paleWood, finishY);
+      floorShape([[3.75,8.62],[6.9,8.62],[6.9,12.02],[3.75,12.02]], materials.tile, finishY);
+      floorShape([[.1,6.37],[2.12,6.37],[2.12,8.62],[.1,8.62]], mat(0xc5c8c7,.92), finishY);
+      floorShape([[.1,1.62],[8.15,1.62],[8.15,6.37],[.1,6.37]], materials.paleWood, finishY);
+      floorShape([[3.75,.1],[8.15,.1],[8.15,1.62],[3.75,1.62]], mat(0xbfc3c1,.88), finishY);
+
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), mat(0xe3e0d9, 1));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(4.1, -.14, 6);
+      ground.receiveShadow = true;
+      scene.add(ground);
+    }
+
+    function createWallSegment(
+      x1, z1, x2, z2,
+      thickness = PLAN.innerWallThickness,
+      material = materials.wall,
+      parent = wallsGroup
+    ) {
+      const length = Math.hypot(x2 - x1, z2 - z1);
+      const height = PLAN.wallHeight;
+      const wall = box(length, height, thickness, material, (x1+x2)/2, height/2, (z1+z2)/2, parent);
+      wall.rotation.y = -Math.atan2(z2-z1, x2-x1);
+      wall.userData.baseHeight = height;
+      return wall;
+    }
+
+    function createWalls() {
+      const O = PLAN.outerWallThickness, I = PLAN.innerWallThickness;
+      // 南侧阳台按 CAD 颜色语义重建：青色粗线为墙，绿色线为玻璃。
+      // 西南 3.75 m 区域南缘不设实体墙；东南玻璃尽端仅保留 250 mm 墙垛。
+      createWallSegment(8.0, 0, 8.25, 0, O);
+      createWallSegment(8.25, 0, 8.25, 6.37, O);
+      // 入户凹口南侧 1.25 m 回转墙，完整连接客厅东墙与入户门侧墙。
+      createWallSegment(8.25, 6.37, 7.0, 6.37, O);
+      createWallSegment(7.0, 6.37, 7.0, 6.7, O);
+      createWallSegment(7.0, 7.6, 7.0, 12.12, O); // 0.9 m 入户门洞
+      const diningWindowEnd = PLAN.diningWindowStart + PLAN.diningWindowWidth;
+      const kitchenWindowEnd = PLAN.kitchenWindowStart + PLAN.kitchenWindowWidth;
+      // 两扇北窗严格分处餐厅（X < 3.75）与厨房（X > 3.75），中间以完整实墙连接分界墙。
+      createWallSegment(PLAN.northWidth, 12.12, kitchenWindowEnd, 12.12, O);
+      createWallSegment(PLAN.kitchenWindowStart, 12.12, diningWindowEnd, 12.12, O);
+      createWallSegment(PLAN.diningWindowStart, 12.12, 0, 12.12, O);
+      createWallSegment(0, 12.12, 0, 8.55, O);
+      // 西侧外墙止于客厅南窗，不再越过窗边伸入户型外区域。
+      createWallSegment(0, 7.20, 0, 1.62, O); // 与二楼卫浴高窗垂直对齐
+
+      // 北窗下矮墙与上部过梁，既保留洞口又维持真实立面。
+      addWindowWallPieces(PLAN.diningWindowStart, 12.12, PLAN.diningWindowWidth, "x", 1.1, 1.25, O);
+      addWindowWallPieces(PLAN.kitchenWindowStart, 12.12, PLAN.kitchenWindowWidth, "x", 1.1, 1.25, O);
+      // 卫浴窗位于洗手台镜面正上方：窗底 1.90 m，窗顶 2.55 m。
+      addWindowWallPieces(7.20, 0, 1.35, "z", 1.90, .65, O);
+      // 餐厅—厨房隔墙中央保留 900 mm 无门通道，上下墙段等长各 1.30 m。
+      createWallSegment(3.75, 8.62, 3.75, 9.92, I);
+      createWallSegment(3.75, 10.82, 3.75, 12.12, I);
+      // 北部与过厅分界保留餐厅入口；厨房南墙在 L 形楼梯第二跑处让位。
+      createWallSegment(0, 8.62, 2.42, 8.62, I);
+      // 厨房南墙延伸至三角楼梯墙西面，与标准厚度三角墙无缝相接。
+      createWallSegment(3.32, 8.62, 5.90, 8.62, I);
+      // 楼梯一直贴到入户门墙，取消厨房东南角原先形成 T 形阻挡的短墙垛。
+      // 卫生间南墙和东墙，东北侧留 800 mm 门洞。
+      createWallSegment(0, 6.37, 2.12, 6.37, I);
+      // 图纸标注：卫生间外墙继续沿客厅北侧向东延伸 1509 mm。
+      createWallSegment(
+        PLAN.bathroomWidth,
+        PLAN.zLivingNorth,
+        PLAN.bathroomWidth + PLAN.middleWallWidth,
+        PLAN.zLivingNorth,
+        I
+      );
+      createWallSegment(2.12, 6.37, 2.12, 7.58, I);
+      createWallSegment(2.12, 8.38, 2.12, 8.62, I);
+      // 客厅南窗与阳台窗各自收边：保留 L 形转角及沙发侧外墙处的 T 形短墙边。
+      createWallSegment(0, 1.62, .55, 1.62, I);
+      createWallSegment(3.20, 1.62, 4.30, 1.62, I);
+      createWallSegment(7.70, 1.62, 8.25, 1.62, I);
+
+      // 屋顶采用轻薄半透明整板，默认隐藏。
+      const roofMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf4efe6, transparent: true, opacity: .72, roughness: .55,
+        transmission: .12, side: THREE.DoubleSide
+      });
+      const roof = new THREE.Mesh(new THREE.ShapeGeometry((() => {
+        const s = new THREE.Shape();
+        s.moveTo(3.75,0); s.lineTo(8.25,0); s.lineTo(8.25,6.37);
+        s.lineTo(7,6.37); s.lineTo(7,12.12); s.lineTo(0,12.12);
+        s.lineTo(0,1.62); s.lineTo(3.75,1.62); s.closePath(); return s;
+      })()), roofMat);
+      roof.rotation.x = Math.PI / 2;
+      roof.position.y = PLAN.wallHeight + .04;
+      roof.receiveShadow = true;
+      roofGroup.add(roof);
+
+      createWindow(PLAN.diningWindowStart, 12.11, PLAN.diningWindowWidth, 1.25, 1.1, "x");
+      createWindow(PLAN.kitchenWindowStart, 12.11, PLAN.kitchenWindowWidth, 1.25, 1.1, "x");
+      createWindow(7.20, .01, 1.35, .65, 1.90, "z", false);
+      // CAD 绿色玻璃：西区北缘一字形；分界处向南转折；东区南缘继续向东。
+      // 南侧大玻璃延伸至整层净高，消除上下缝隙；各玻璃面内部不设中框。
+      createWindow(.55, 1.62, 2.65, 2.68, .01, "x", false);
+      createWindow(0, 3.75, 1.62, 2.68, .01, "z", false);
+      createWindow(3.75, .01, 4.25, 2.68, .01, "x", false);
+
+      createDoor(7.0, 6.70, PLAN.entranceDoorWidth, "z", Math.PI/2, "entrance");
+      createDoor(2.42, 8.62, PLAN.roomDoorWidth, "x", -Math.PI/2, "dining");
+      // 卫生间位于门洞西侧（X < 2.12），负角度使门扇向卫生间内部开启。
+      createDoor(2.12, 7.58, PLAN.bathroomDoorWidth, "z", -Math.PI/2, "bathroom");
+    }
+
+    function createUpperWalls() {
+      const O = PLAN.outerWallThickness, I = PLAN.innerWallThickness;
+      const w = upperGroups.walls, win = upperGroups.windows, doors = upperGroups.doors;
+
+      // 二楼外轮廓：北侧增加 2.50 m 更衣室，南侧仍保持原 L 形玻璃边界。
+      createWallSegment(8.0,0,8.25,0,O,materials.wall,w);
+      createWallSegment(8.25,0,8.25,6.25,O,materials.wall,w);
+      createWallSegment(8.25,6.25,9.50,6.25,O,materials.wall,w);
+      createWallSegment(9.50,6.25,9.50,12.12,O,materials.wall,w);
+      createWallSegment(9.50,12.12,9.05,12.12,O,materials.wall,w);
+      createWallSegment(7.55,12.12,6.35,12.12,O,materials.wall,w);
+      createWallSegment(4.40,12.12,2.75,12.12,O,materials.wall,w);
+      createWallSegment(.65,12.12,0,12.12,O,materials.wall,w);
+      // 二楼卫生间双洗手台镜面上方设置高位小窗，西侧外墙在窗洞处断开。
+      createWallSegment(0,12.12,0,8.55,O,materials.wall,w);
+      createWallSegment(0,7.20,0,1.62,O,materials.wall,w);
+      createWallSegment(0,1.62,.55,1.62,I,materials.wall,w);
+      createWallSegment(3.20,1.62,4.30,1.62,I,materials.wall,w);
+      createWallSegment(7.70,1.62,8.25,1.62,I,materials.wall,w);
+
+      [[.65,2.10],[4.40,1.95],[7.55,1.50]].forEach(([start,length]) => {
+        addWindowWallPieces(start,12.12,length,"x",1.10,1.25,O,w);
+        createWindow(start,12.11,length,1.25,1.10,"x",true,win);
+      });
+      // 高位窗中心与双台盆中心 Z=7.875 对齐，窗底位于镜面上方。
+      addWindowWallPieces(7.20,0,1.35,"z",1.90,.65,O,w);
+      createWindow(7.20,.01,1.35,.65,1.90,"z",false,win);
+      createWindow(.55,1.62,2.65,2.68,.01,"x",false,win);
+      createWindow(0,3.75,1.62,2.68,.01,"z",false,win);
+      createWindow(3.75,.01,4.25,2.68,.01,"x",false,win);
+
+      // 书房（原一楼餐厅上方）与过道。
+      // 东侧分隔墙改为连续整墙，取消原先未安装门的 900 mm 缺口。
+      createWallSegment(3.75,8.62,3.75,12.12,I,materials.wall,w);
+      createWallSegment(0,8.62,2.42,8.62,I,materials.wall,w);
+      createWallSegment(3.32,8.62,3.75,8.62,I,materials.wall,w);
+      // 书房门改为东侧铰链，向室内开启后贴近东侧整墙。
+      createReverseDoor(3.32,8.62,.90,Math.PI/2,"study",doors);
+
+      // 更衣室与中部过道完全分开，仅保留一扇内门。
+      createWallSegment(7.0,6.25,7.0,10.62,I,materials.wall,w);
+      createWallSegment(7.0,11.52,7.0,12.12,I,materials.wall,w);
+      // 门以靠窗的北端为铰链，向更衣室内部展开后沿北窗墙停靠。
+      createWardrobeOpenDoor(7.0,11.52,.90,"wardrobe",doors);
+
+      // 二楼卫生间向南延伸至次卧北墙，覆盖完整 3.50 m 进深。
+      createWallSegment(0,8.62,2.12,8.62,I,materials.wall,w);
+      // 东墙在滑门收纳段提前 1.10 m 截止，避免开启后的门板与实体墙重叠。
+      createWallSegment(2.12,5.12,2.12,6.32,I,materials.wall,w);
+      createWallSegment(2.12,8.52,2.12,8.62,I,materials.wall,w);
+      // 该墙同时作为卫生间南墙与次卧北墙，两空间直接相接。
+      createWallSegment(0,5.12,2.12,5.12,I,materials.wall,w);
+      // 1.10 m 滑轨门靠书房侧设置，门板向南滑开，不占卫生间内部空间。
+      createBathroomSlidingDoor(2.12,7.42,1.10,"upperBathroom",doors);
+
+      // 次卧门位于 2.12–3.75 m 可用墙段正中。
+      createWallSegment(2.12,5.12,2.485,5.12,I,materials.wall,w);
+      createWallSegment(3.385,5.12,3.75,5.12,I,materials.wall,w);
+      createReverseDoor(3.385,5.12,.90,-Math.PI/2,"smallBedroom",doors);
+
+      // 主卧入口向北错开 1.13 m，与更衣室南侧墙线贴合；转角形成图纸中的缺角。
+      createWallSegment(3.75,1.62,3.75,6.25,I,materials.wall,w);
+      createWallSegment(3.75,6.25,4.20,6.25,I,materials.wall,w);
+      createWallSegment(5.10,6.25,8.25,6.25,I,materials.wall,w);
+      createDoor(4.20,6.25,.90,"x",Math.PI/2,"largeBedroom",doors);
+    }
+
+    function createUpperFurniture() {
+      const root = upperGroups.furniture;
+
+      // 书房：只保留书柜与桌面之间的西侧座椅。
+      const study = new THREE.Group(); study.name="studyFurniture"; root.add(study);
+      box(.72,.08,1.90,materials.wood,1.85,.76,10.35,study);
+      [[1.58,9.60],[2.12,9.60],[1.58,11.10],[2.12,11.10]].forEach(([x,z]) =>
+        box(.07,.72,.07,materials.dark,x,.38,z,study));
+      createChair(1.10,10.35,-Math.PI/2,study);
+      box(.36,2.10,2.55,materials.walnut,.30,1.05,10.25,study);
+      // 北窗内侧安装水平百叶帘：上轨、叶片与两条垂直拉带一体建模。
+      const blinds = new THREE.Group(); blinds.name="studyBlinds"; study.add(blinds);
+      box(2.08,.08,.10,materials.cream,1.70,2.38,11.985,blinds);
+      for(let i=0;i<12;i++) {
+        const slat=box(2.04,.025,.105,materials.cream,1.70,1.16+i*.10,11.985,blinds,false);
+        slat.rotation.x=-.15;
+      }
+      [.92,2.48].forEach(x => box(.018,1.20,.025,materials.gold,x,1.78,11.94,blinds,false));
+
+      // 最外侧更衣室：主体沿东墙布置，L 形短边转向贴主卧的南侧墙。
+      const wardrobe = new THREE.Group(); wardrobe.name="wardrobeFurniture"; root.add(wardrobe);
+      // 长柜北端距窗墙约 670 mm，避免紧贴窗洞；南端与转角柜连续咬合。
+      box(.58,2.35,4.97,materials.wood,9.10,1.18,8.865,wardrobe);
+      // L 形尾端覆盖贴主卧侧整面可用墙，从西侧内墙一直延伸到东侧长柜。
+      box(2.27,2.35,.58,materials.wood,8.255,1.18,6.54,wardrobe);
+      // 中央设置独立长凳，木质底座上覆盖软包坐垫。
+      box(.66,.36,1.85,materials.wood,8.20,.20,9.10,wardrobe);
+      box(.62,.12,1.78,materials.sofa,8.20,.43,9.10,wardrobe);
+
+      // 延伸后的卫生间：滑门仍正对双台盆，马桶与淋浴下移至靠次卧墙一端。
+      const bath = new THREE.Group(); bath.name="upperBathroomFurniture"; root.add(bath);
+      // 双人洗手台贴西墙并靠书房侧墙角，正面朝东直对滑门。
+      box(.52,.72,1.35,materials.wood,.36,.38,7.875,bath);
+      box(.56,.055,1.39,materials.white,.36,.76,7.875,bath);
+      [7.56,8.19].forEach(z => {
+        cylinder(.19,.08,materials.white,.36,.84,z,bath,32);
+        box(.025,.62,.52,mat(0xb9c8c8,.08,.72),.105,1.40,z,bath,false);
+      });
+      // 马桶位于东南角，滑门开启时仍处于入口视线下方。
+      const toilet = new THREE.Group(); toilet.position.set(1.55,0,5.70); bath.add(toilet);
+      box(.48,.56,.22,materials.white,0,.32,-.20,toilet);
+      cylinder(.25,.35,materials.white,0,.32,.12,toilet,32);
+      const showerGlass = new THREE.MeshPhysicalMaterial({
+        color:COLORS.glass,transparent:true,opacity:.38,roughness:.12,transmission:.35,side:THREE.DoubleSide
+      });
+      // 淋浴间占西南角，磨砂侧屏将其与门口和洗手区分隔。
+      box(.88,.06,1.42,materials.tile,.48,.05,5.91,bath,false);
+      box(.025,2.05,1.42,showerGlass,.94,1.03,5.91,bath,false);
+      box(.86,2.05,.025,showerGlass,.51,1.03,6.62,bath,false);
+      cylinder(.10,.025,materials.metal,.48,2.12,5.38,bath,24);
+
+      const beds = new THREE.Group(); beds.name="bedroomFurniture"; root.add(beds);
+      // 次卧采用与主卧相同尺寸的床，床头紧贴卫生间侧北墙并靠西墙角；不设床头柜。
+      createBed(1.03,3.98,1.85,2.12,beds);
+      // 主卧不设置衣柜；床转为东西向，局部 +Z 床头端贴住东侧外墙。
+      const masterAxisZ = (1.62 + 6.25) / 2;
+      createBed(7.05,masterAxisZ,1.85,2.12,beds,Math.PI/2);
+      box(.50,.50,.45,materials.wood,7.72,.26,masterAxisZ-1.20,beds);
+      box(.50,.50,.45,materials.wood,7.72,.26,masterAxisZ+1.20,beds);
+      // 主卧床尾正对西侧分隔墙布置壁挂电视与低矮电视柜。
+      box(.34,.34,1.75,materials.walnut,3.98,.24,masterAxisZ,beds);
+      box(.055,1.02,1.55,materials.dark,3.84,1.18,masterAxisZ,beds);
+      box(.024,.025,1.38,mat(0x46525a,.28,.2),3.805,1.18,masterAxisZ,beds,false);
+
+      // 二楼楼梯区域保持镂空：楼梯到达更衣室门口的一端完全敞开。
+      const rail = new THREE.Group(); rail.name="upperStairGuard"; root.add(rail);
+      // 扶手沿东西向收短后的新洞口边连续设置；补齐洗手间门对应的西侧短边，
+      // 以及 L 形内转角处此前缺失的横向短扶手。
+      const railSegments = [
+        [5.275,7.48,6.94,7.48],
+        [5.275,7.48,5.275,8.60],
+        [5.275,8.60,5.95,8.60],
+        [5.95,10.55,5.95,8.60]
+      ];
+      railSegments.forEach(([x1,z1,x2,z2]) => {
+        const len=Math.hypot(x2-x1,z2-z1);
+        const bar=box(len,.04,.035,materials.metal,(x1+x2)/2,1.02,(z1+z2)/2,rail);
+        bar.rotation.y=-Math.atan2(z2-z1,x2-x1);
+        for(let i=0;i<=Math.ceil(len/.65);i++) {
+          const t=i/Math.ceil(len/.65);
+          box(.025,1.0,.025,materials.metal,x1+(x2-x1)*t,.51,z1+(z2-z1)*t,rail);
+        }
+      });
+    }
+
+    function createBed(x,z,width,depth,parent,rotation=0) {
+      const bed = new THREE.Group();
+      bed.position.set(x,0,z);
+      bed.rotation.y=rotation;
+      parent.add(bed);
+      box(width,.30,depth,materials.wood,0,.18,0,bed);
+      box(width-.08,.24,depth-.10,materials.cream,0,.43,0,bed);
+      box(width,.88,.14,materials.wood,0,.62,depth/2-.07,bed);
+      box(width*.38,.15,.42,materials.white,-width*.22,.62,depth*.24,bed);
+      box(width*.38,.15,.42,materials.white,width*.22,.62,depth*.24,bed);
+      return bed;
+    }
+
+    function createReverseDoor(x,z,width,openAngle,name,parent=doorsGroup) {
+      const g=new THREE.Group();
+      g.name=`${name}Door`;
+      g.position.set(x,0,z);
+      const pivot=new THREE.Group();
+      pivot.rotation.y=openAngle;
+      g.add(pivot);
+      box(width,PLAN.doorHeight,.045,materials.wood,
+        -width/2,PLAN.doorHeight/2,0,pivot);
+      box(.055,PLAN.doorHeight+.08,.09,materials.dark,
+        0,(PLAN.doorHeight+.08)/2,0,g);
+      parent.add(g);
+      return g;
+    }
+
+    function createBathroomSlidingDoor(x,z,width,name,parent=doorsGroup) {
+      const g=new THREE.Group();
+      g.name=`${name}Door`;
+      g.position.set(x,0,z);
+      // 门板沿东墙向南滑开；上轨跨越门洞与收纳位，门洞保持完全畅通。
+      const frostedDoor = new THREE.MeshPhysicalMaterial({
+        color:0xc7dddd,transparent:true,opacity:.58,roughness:.62,
+        metalness:0,transmission:.16,side:THREE.DoubleSide
+      });
+      box(.045,PLAN.doorHeight,width,frostedDoor,
+        .035,PLAN.doorHeight/2,-width/2,g);
+      // 深色窄边框强调滑门结构，同时维持磨砂玻璃的通透感。
+      box(.075,PLAN.doorHeight,.035,materials.metal,.035,PLAN.doorHeight/2,-width+.018,g);
+      box(.075,PLAN.doorHeight,.035,materials.metal,.035,PLAN.doorHeight/2,-.018,g);
+      box(.075,.065,width*2.08,materials.dark,
+        .075,PLAN.doorHeight+.08,0,g);
+      box(.035,.24,.035,materials.gold,
+        -.005,1.02,-width*.18,g);
+      parent.add(g);
+      return g;
+    }
+
+    function createWardrobeOpenDoor(x,z,width,name,parent=doorsGroup) {
+      const g=new THREE.Group();
+      g.name=`${name}Door`;
+      g.position.set(x,0,z);
+      // 直接表现完全开启状态：门扇从北端铰链向室内东侧伸展，平行北窗墙。
+      box(width,PLAN.doorHeight,.045,materials.wood,
+        width/2,PLAN.doorHeight/2,0,g);
+      box(.055,PLAN.doorHeight+.08,.09,materials.dark,
+        0,(PLAN.doorHeight+.08)/2,0,g);
+      parent.add(g);
+      return g;
+    }
+
+    function createUpperRoof(outline) {
+      const shape = new THREE.Shape();
+      shape.moveTo(outline[0][0],outline[0][1]);
+      outline.slice(1).forEach(p=>shape.lineTo(p[0],p[1]));
+      shape.closePath();
+      const roof = new THREE.Mesh(new THREE.ShapeGeometry(shape),
+        new THREE.MeshPhysicalMaterial({
+          color:0xf4efe6,transparent:true,opacity:.72,roughness:.55,
+          transmission:.12,side:THREE.DoubleSide
+        }));
+      roof.rotation.x=Math.PI/2;
+      roof.position.y=PLAN.wallHeight+.04;
+      roof.receiveShadow=true;
+      upperGroups.roof.add(roof);
+      upperGroups.roof.visible=false;
+    }
+
+    function addWindowWallPieces(
+      start, fixed, length, axis, sill, windowHeight, thickness,
+      parent = wallsGroup
+    ) {
+      if (axis === "x") {
+        box(length, sill, thickness, materials.wall, start+length/2, sill/2, fixed, parent);
+        box(length, PLAN.wallHeight-sill-windowHeight, thickness, materials.wall,
+          start+length/2, sill+windowHeight+(PLAN.wallHeight-sill-windowHeight)/2, fixed, parent);
+      } else {
+        box(thickness, sill, length, materials.wall, fixed, sill/2, start+length/2, parent);
+        box(thickness, PLAN.wallHeight-sill-windowHeight, length, materials.wall,
+          fixed, sill+windowHeight+(PLAN.wallHeight-sill-windowHeight)/2, start+length/2, parent);
+      }
+    }
+
+    function createWindow(
+      start, fixed, length, height, sill, axis = "x", mullions = true,
+      parent = windowsGroup
+    ) {
+      const g = new THREE.Group();
+      const frame = .045, depth = .055;
+      const framePositions = mullions ? [0, .5, 1] : [0, 1];
+      if (axis === "x") {
+        box(length, height, .025, materials.glass, start+length/2, sill+height/2, fixed, g, false);
+        box(length, frame, depth, materials.metal, start+length/2, sill, fixed, g);
+        box(length, frame, depth, materials.metal, start+length/2, sill+height, fixed, g);
+        framePositions.forEach(t => box(frame, height, depth, materials.metal, start+length*t, sill+height/2, fixed, g));
+      } else {
+        box(.025, height, length, materials.glass, fixed, sill+height/2, start+length/2, g, false);
+        box(depth, frame, length, materials.metal, fixed, sill, start+length/2, g);
+        box(depth, frame, length, materials.metal, fixed, sill+height, start+length/2, g);
+        framePositions.forEach(t => box(depth, height, frame, materials.metal, fixed, sill+height/2, start+length*t, g));
+      }
+      // 窗户与墙体使用相同的高度缩放，避免半高墙模式下窗框漂浮或错位。
+      parent.add(g);
+      return g;
+    }
+
+    function createDoor(x, z, width, wallAxis, openAngle, name, parent = doorsGroup) {
+      const g = new THREE.Group();
+      g.name = `${name}Door`;
+      g.position.set(x, 0, z);
+      const leaf = box(width, PLAN.doorHeight, .045,
+        name === "entrance" ? materials.walnut : materials.wood,
+        width/2, PLAN.doorHeight/2, 0, g);
+      leaf.rotation.y = openAngle;
+      leaf.position.x = Math.cos(openAngle) * width/2;
+      leaf.position.z = -Math.sin(openAngle) * width/2;
+      // 门框
+      box(.055, PLAN.doorHeight+.08, .09, materials.dark, 0, (PLAN.doorHeight+.08)/2, 0, g);
+      if (wallAxis === "z") g.rotation.y = -Math.PI/2;
+      parent.add(g);
+      return g;
+    }
+
+    function createDiningRoomFurniture() {
+      const g = new THREE.Group();
+      g.name = "diningFurniture";
+      furnitureGroup.add(g);
+      // 1600 × 850 mm 岩板餐桌，六椅；东侧保留 >900 mm 主要通道。
+      box(1.60, .08, .85, materials.stone, 1.95, .78, 10.35, g);
+      box(.07, .72, .07, materials.dark, 1.30, .38, 10.02, g);
+      box(.07, .72, .07, materials.dark, 2.60, .38, 10.68, g);
+      // 椅背位于椅子局部 +Z 侧：南排旋转 180°、北排保持 0°，让六张座椅全部面向餐桌。
+      const chairs = [[1.25,9.75,Math.PI],[1.95,9.75,Math.PI],[2.65,9.75,Math.PI],[1.25,10.95,0],
+                      [1.95,10.95,0],[2.65,10.95,0]];
+      chairs.forEach(([x,z,r]) => createChair(x,z,r,g));
+      box(.38, .84, 1.65, materials.walnut, .30, .42, 10.65, g);
+      box(.40, .035, 1.68, materials.gold, .29, .86, 10.65, g);
+      createPendant(1.95, 2.28, 10.35, g);
+    }
+
+    function createChair(x, z, rot = 0, parent = furnitureGroup) {
+      const g = new THREE.Group(); g.position.set(x,0,z); g.rotation.y = rot; parent.add(g);
+      box(.45,.08,.43,materials.cream,0,.48,0,g);
+      box(.45,.48,.07,materials.cream,0,.72,.18,g);
+      [-.17,.17].forEach(dx => [-.14,.14].forEach(dz => box(.035,.45,.035,materials.dark,dx,.23,dz,g)));
+      return g;
+    }
+
+    function createPendant(x,y,z,parent) {
+      const g = new THREE.Group(); parent.add(g);
+      cylinder(.012,.38,materials.dark,x,y+.2,z,g,12);
+      const shade = new THREE.Mesh(new THREE.CylinderGeometry(.06,.22,.18,24,1,true), materials.gold);
+      shade.position.set(x,y,z); shade.castShadow = true; g.add(shade);
+      cylinder(.08,.06,mat(0xffe3a6,.35),x,y-.08,z,g,24);
+    }
+
+    function createKitchenFurniture() {
+      const g = new THREE.Group();
+      g.name = "kitchenFurniture";
+      furnitureGroup.add(g);
+      // L 型 600 mm 深橱柜：北侧水槽、东侧灶台。
+      box(2.65,.84,.58,mat(0xd5d4cf,.75),5.25,.43,11.68,g);
+      box(2.70,.055,.63,materials.dark,5.25,.88,11.68,g);
+      box(.58,.84,2.42,mat(0xd5d4cf,.75),6.62,.43,10.35,g);
+      box(.63,.055,2.42,materials.dark,6.62,.88,10.35,g);
+      // 水槽与龙头
+      box(.66,.025,.38,materials.metal,4.88,.916,11.65,g);
+      const faucet = new THREE.Mesh(new THREE.TorusGeometry(.12,.018,10,20,Math.PI), materials.metal);
+      faucet.rotation.x = Math.PI/2; faucet.position.set(4.88,1.04,11.84); g.add(faucet);
+      // 灶台与抽油烟机恢复原始位置及尺寸。
+      box(.42,.025,.68,materials.dark,6.61,.92,10.18,g);
+      [[6.48,10.0],[6.73,10.0],[6.48,10.35],[6.73,10.35]].forEach(([x,z]) =>
+        cylinder(.09,.018,materials.metal,x,.945,z,g,24));
+      box(.50,.45,.74,materials.metal,6.63,1.82,10.18,g);
+      // 冰箱加宽，背靠厨房南侧墙；门面朝北窗，并以双竖向把手明确正面方向。
+      const fridgeX=4.27, fridgeZ=9.05;
+      box(.92,1.95,.68,mat(0xbec0be,.45,.18),fridgeX,.99,fridgeZ,g);
+      box(.025,.70,.018,materials.dark,fridgeX-.10,1.12,fridgeZ+.345,g);
+      box(.025,.70,.018,materials.dark,fridgeX+.10,1.12,fridgeZ+.345,g);
+    }
+
+    function createBathroomFurniture() {
+      const g = new THREE.Group(); furnitureGroup.add(g);
+      // 本层卫生间仅设置洗手台与马桶，不设淋浴区。
+      // 800 mm 洗手台沿西墙布置，中心与东侧门洞中心严格对齐。
+      const vanityZ = 7.98;
+      box(.48,.72,.80,materials.wood,.34,.38,vanityZ,g);
+      box(.52,.055,.84,materials.white,.34,.76,vanityZ,g);
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(.24,.20,.10,32), materials.white);
+      basin.position.set(.34,.83,vanityZ); g.add(basin);
+      // 镜子及上方高窗同步移至门洞正对位置，背后保留窗下墙与过梁。
+      const mirrorMaterial = new THREE.MeshStandardMaterial({
+        color: 0xb9c8c8, roughness: .08, metalness: .72
+      });
+      box(.025,.78,.74,mirrorMaterial,.112,1.36,vanityZ,g,false);
+      box(.035,.82,.035,materials.gold,.126,1.36,vanityZ-.38,g);
+      box(.035,.82,.035,materials.gold,.126,1.36,vanityZ+.38,g);
+      box(.035,.035,.80,materials.gold,.126,.955,vanityZ,g);
+      box(.035,.035,.80,materials.gold,.126,1.765,vanityZ,g);
+      // 马桶贴靠南墙并朝向室内，水箱、底座、坐便器和座圈保持同轴连接。
+      const toilet = new THREE.Group(); toilet.position.set(1.48,0,6.77); g.add(toilet);
+      box(.52,.62,.22,materials.white,0,.35,-.24,toilet);
+      box(.54,.05,.24,materials.white,0,.685,-.24,toilet);
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(.18,.22,.32,28), materials.white);
+      pedestal.scale.z = 1.12; pedestal.position.set(0,.20,.13); toilet.add(pedestal);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(.28,.22,.24,32), materials.white);
+      bowl.scale.z = 1.28; bowl.position.set(0,.40,.20); toilet.add(bowl);
+      const opening = new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.018,32), materials.dark);
+      opening.scale.z = 1.28; opening.position.set(0,.53,.24); toilet.add(opening);
+      const seatRing = new THREE.Mesh(new THREE.TorusGeometry(.20,.035,12,36), materials.white);
+      seatRing.rotation.x = Math.PI/2; seatRing.scale.y = 1.28;
+      seatRing.position.set(0,.55,.24); toilet.add(seatRing);
+    }
+
+    function createStairs() {
+      const g = new THREE.Group();
+      g.name = "lShapedStair";
+      furnitureGroup.add(g);
+      // 两段低坡度梯段组成 L 形。平台从第一跑末端一直延伸到入户门墙。
+      const width=.96, halfRise=PLAN.wallHeight/2;
+      const landingWidth=1.25, landingDepth=1.04;
+      const landingWest=5.75, landingNorth=8.60;
+      const turnX=landingWest+landingWidth/2;
+      const turnZ=landingNorth-landingDepth/2;
+      // 第二跑东边缘 X=7.00，严格贴合入户门侧墙。
+      const upperStairX=7.0-width/2;
+
+      // 第一跑从西侧低点向东上升，最后一级只到平台西边，不再穿过平台去碰墙。
+      const startX=3.55, stairZ=8.08;
+      const count1=12, length1=landingWest-startX;
+      const rise1=halfRise/count1, run1=length1/count1;
+      for(let i=0;i<count1;i++) {
+        const h=rise1*(i+1);
+        box(run1+.012,h,width,materials.wood,startX+run1*(i+.5),h/2,stairZ,g);
+      }
+      // 平台采用与第一跑相同的木质实心连续承托，从地面一直支撑至半层标高。
+      box(landingWidth,halfRise,landingDepth,materials.wood,
+        turnX,halfRise/2,turnZ,g);
+
+      // 第二跑从平台北边无缝起步，向北升至二楼；首级和平台相差一个标准踏步高度。
+      const count2=10, length2=1.95, rise2=halfRise/count2, run2=length2/count2;
+      for(let i=0;i<count2;i++) {
+        const h=halfRise+rise2*(i+1);
+        // 进入厨房上方的第二跑采用悬浮踏板，不设置一直落到地面的实体支撑。
+        const treadThickness=.12;
+        box(width,treadThickness,run2+.025,materials.wood,
+          upperStairX,h-treadThickness/2,landingNorth+run2*(i+.5),g);
+      }
+
+      // 三角墙采用标准内墙厚度，东面贴齐上升梯段西边缘。
+      const triangleEast=upperStairX-width/2;
+      const triangleWest=triangleEast-PLAN.innerWallThickness;
+      // 厨房南墙在三角墙以东的楼梯开口处仅保留下半部实体墙。
+      const underStairWallWidth=7.0-triangleWest;
+      box(underStairWallWidth,halfRise,PLAN.innerWallThickness,materials.wall,
+        triangleWest+underStairWallWidth/2,halfRise/2,8.62,g);
+
+      // 三角墙只位于上段楼梯坡面以上，并与延长后的厨房南墙端部连续衔接。
+      const z0=landingNorth, z1=landingNorth+length2;
+      const x0=triangleWest, x1=triangleEast;
+      const lowTop=halfRise, highTop=PLAN.wallHeight;
+      const vertices=new Float32Array([
+        x0,lowTop,z0, x0,highTop,z0, x0,highTop,z1,
+        x1,lowTop,z0, x1,highTop,z0, x1,highTop,z1
+      ]);
+      const indices=[
+        0,2,1, 3,4,5,
+        0,1,4, 0,4,3,
+        1,2,5, 1,5,4,
+        0,3,5, 0,5,2
+      ];
+      const slopeGeometry=new THREE.BufferGeometry();
+      slopeGeometry.setAttribute("position",new THREE.BufferAttribute(vertices,3));
+      slopeGeometry.setIndex(indices);
+      slopeGeometry.computeVertexNormals();
+      const slopeWall=new THREE.Mesh(slopeGeometry,materials.wall);
+      slopeWall.name="stairKitchenSlopeWall";
+      slopeWall.castShadow=true; slopeWall.receiveShadow=true; g.add(slopeWall);
+
+      // 第一跑扶手精确落在踏步上方，并与平台扶手等高衔接。
+      const guardHeight=.78;
+      for(let i=0;i<=8;i++) {
+        const t=i/8, x=startX+length1*t;
+        const stairHeight=rise1+(halfRise-rise1)*t;
+        box(.025,guardHeight,.025,materials.metal,x,stairHeight+guardHeight/2,stairZ-width/2,g);
+      }
+      const rail1StartY=rise1+guardHeight, rail1EndY=halfRise+guardHeight;
+      const rail1=box(Math.hypot(length1,rail1EndY-rail1StartY),.035,.035,materials.metal,
+        startX+length1/2,(rail1StartY+rail1EndY)/2,stairZ-width/2,g);
+      rail1.rotation.z=Math.atan2(halfRise-rise1,length1);
+
+      // 平台仅保留靠客厅的南侧扶手，其余平台扶手全部取消。
+      const platformRailY=halfRise+guardHeight;
+      const platformSouthZ=turnZ-landingDepth/2+.04;
+      box(landingWidth,.035,.035,materials.metal,turnX,platformRailY,platformSouthZ,g);
+      [landingWest,turnX,7.0].forEach(x =>
+        box(.025,guardHeight,.025,materials.metal,x,halfRise+guardHeight/2,platformSouthZ,g));
+      // 上升段不设置任何扶手；只保留第一跑与平台靠客厅侧的扶手。
+    }
+
+    function createLivingRoomFurniture() {
+      const g = new THREE.Group(); furnitureGroup.add(g);
+      // 客厅朝向反转：沙发靠入户门一侧，电视靠卫生间方向的西侧墙。
+      const rug = box(2.85,.018,2.15,mat(0xcfc7b9,.98),4.45,.085,4.20,g,false);
+      rug.receiveShadow = true;
+      // 椅背落在东侧，使座面朝西，正对卫生间方向的电视墙。
+      const sofa = new THREE.Group(); sofa.position.set(6.07,0,4.15); sofa.rotation.y = Math.PI/2; g.add(sofa);
+      box(2.40,.34,.82,materials.sofa,0,.29,0,sofa);
+      box(2.38,.57,.20,materials.sofa,0,.63,.32,sofa);
+      [-.78,0,.78].forEach(x => box(.72,.31,.18,materials.cream,x,.59,.19,sofa));
+      [-1.16,1.16].forEach(x => box(.16,.40,.82,materials.sofa,x,.42,0,sofa));
+      // 香槟金细节茶几
+      cylinder(.54,.05,materials.stone,4.55,.37,4.15,g,48);
+      cylinder(.39,.29,materials.gold,4.55,.20,4.15,g,48);
+      // 西侧电视墙 / 悬浮柜 / 电视
+      box(.42,.35,2.45,materials.walnut,.55,.28,4.20,g);
+      box(.06,1.20,2.05,materials.dark,.56,1.20,4.20,g);
+      box(.025,.03,1.85,mat(0x46525a,.28,.2),.595,1.20,4.20,g,false);
+      // 休闲椅转向客厅中心，避免椅背朝向茶几。
+      const chair = new THREE.Group(); chair.position.set(5.20,0,2.60); chair.rotation.y = 2.75; g.add(chair);
+      cylinder(.46,.36,materials.cream,0,.30,0,chair,32);
+      box(.80,.50,.16,materials.cream,0,.64,.22,chair);
+      // 落地灯使用同一局部坐标系；灯杆直接落地并与灯罩连续相接。
+      const floorLamp = new THREE.Group(); floorLamp.position.set(7.30,0,3.00); g.add(floorLamp);
+      cylinder(.028,1.30,materials.dark,0,.68,0,floorLamp,14);
+      cylinder(.20,.20,materials.gold,0,1.38,0,floorLamp,28);
+    }
+
+    function createBalconyFurniture() {
+      // 按图纸保持阳台为空，不摆放家具、家电或绿植。
+    }
+
+    function createWasher(x,z,y,parent) {
+      box(.64,.86,.63,materials.white,x,.46,z,parent);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.19,.035,12,32), materials.dark);
+      ring.rotation.y = Math.PI/2; ring.position.set(x-.322,.47,z); parent.add(ring);
+      const drum = new THREE.Mesh(new THREE.CircleGeometry(.155,32), mat(0x5f6c70,.25,.2));
+      drum.rotation.y = -Math.PI/2; drum.position.set(x-.36,.47,z); parent.add(drum);
+      box(.08,.035,.08,materials.dark,x-.36,.77,z-.18,parent);
+    }
+
+    function createPlant(x,y,z,parent) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(.16,.12,.32,24), materials.stone);
+      pot.position.set(x,y,z); pot.castShadow=true; parent.add(pot);
+      for (let i=0;i<7;i++) {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(.12,12,8), materials.green);
+        const a = i/7*Math.PI*2;
+        leaf.scale.set(.55,1.8,.45); leaf.rotation.z = Math.sin(a)*.5;
+        leaf.position.set(x+Math.cos(a)*.12,y+.35+(i%2)*.08,z+Math.sin(a)*.12);
+        leaf.castShadow=true; parent.add(leaf);
+      }
+    }
+
+    function makeTextSprite(text) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0,0,512,128);
+      ctx.fillStyle = "rgba(250,248,242,.92)";
+      ctx.beginPath(); ctx.roundRect(40,16,432,96,24); ctx.fill();
+      ctx.strokeStyle = "rgba(168,138,92,.55)"; ctx.lineWidth=3; ctx.stroke();
+      ctx.fillStyle = "#4c4b47"; ctx.font = "600 43px Inter, PingFang SC, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text,256,66);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map:texture, transparent:true, depthTest:false }));
+      sprite.scale.set(1.7,.425,1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function createDimensionLabel(text, start, end, offset = new THREE.Vector3()) {
+      const group = new THREE.Group();
+      const a = new THREE.Vector3(...start).add(offset), b = new THREE.Vector3(...end).add(offset);
+      const color = 0x9b7f54;
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),
+        new THREE.LineBasicMaterial({ color, transparent:true, opacity:.8, depthTest:false }));
+      line.renderOrder = 9; group.add(line);
+      const mid = a.clone().add(b).multiplyScalar(.5);
+      const sprite = makeTextSprite(text); sprite.position.copy(mid).add(new THREE.Vector3(0,.16,0)); group.add(sprite);
+      // 端部刻度
+      const dir = b.clone().sub(a).normalize();
+      const perp = new THREE.Vector3(-dir.z,0,dir.x).multiplyScalar(.12);
+      [a,b].forEach(p => {
+        const tick = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p.clone().sub(perp),p.clone().add(perp)]),
+          new THREE.LineBasicMaterial({color,depthTest:false}));
+        tick.renderOrder=9; group.add(tick);
+      });
+      dimensionsGroup.add(group);
+      return group;
+    }
+
+    function createRoomLabel(text,x,z) {
+      const sprite = makeTextSprite(text);
+      sprite.scale.set(1.25,.31,1); sprite.position.set(x,.18,z); dimensionsGroup.add(sprite);
+    }
+
+    function createDimensions() {
+      const y=.14;
+      createDimensionLabel("3750 mm",[0,y,12.65],[3.75,y,12.65]);
+      createDimensionLabel("3250 mm",[3.75,y,12.65],[7,y,12.65]);
+      createDimensionLabel("3500 mm",[-.55,y,8.62],[-.55,y,12.12]);
+      createDimensionLabel("2250 mm",[-.55,y,6.37],[-.55,y,8.62]);
+      createDimensionLabel("4750 mm",[-.55,y,1.62],[-.55,y,6.37]);
+      createDimensionLabel("1620 mm",[-.55,y,0],[-.55,y,1.62]);
+      createDimensionLabel("3750 mm",[0,y,-.55],[3.75,y,-.55]);
+      createDimensionLabel("4500 mm",[3.75,y,-.55],[8.25,y,-.55]);
+      createDimensionLabel("2120 mm",[0,y,6.05],[2.12,y,6.05]);
+      createDimensionLabel("1509 mm",[2.12,y,6.05],[3.629,y,6.05]);
+      createDimensionLabel("1250 mm",[7,y,6.05],[8.25,y,6.05]);
+      createRoomLabel("餐厅",1.9,11.35); createRoomLabel("厨房",5.35,11.05);
+      createRoomLabel("卫生间",1.08,7.25); createRoomLabel("楼梯",5.15,7.72);
+      createRoomLabel("客厅",4.4,3.2); createRoomLabel("阳台",6.15,.95);
+      createRoomLabel("入户区",6.2,6.05);
+    }
+
+    function setupLights() {
+      scene.add(new THREE.HemisphereLight(0xfffbef, 0x9da4a1, 2.15));
+      const ambient = new THREE.AmbientLight(0xfff7e8, .62); scene.add(ambient);
+      shadowLight = new THREE.DirectionalLight(0xfff2d7, 3.8);
+      shadowLight.position.set(PLAN.southWidth-7, 13, -7); // 随模型镜像后的南侧窗方向自然光
+      shadowLight.target.position.set(PLAN.southWidth-4,0,6);
+      shadowLight.castShadow = true;
+      shadowLight.shadow.mapSize.set(2048,2048);
+      shadowLight.shadow.camera.left=-12; shadowLight.shadow.camera.right=12;
+      shadowLight.shadow.camera.top=15; shadowLight.shadow.camera.bottom=-15;
+      shadowLight.shadow.camera.near=.5; shadowLight.shadow.camera.far=35;
+      shadowLight.shadow.bias=-.00025;
+      scene.add(shadowLight, shadowLight.target);
+      const warm = new THREE.PointLight(0xffd9a3, 10, 7, 2);
+      warm.position.set(PLAN.southWidth-2,2.4,10.2); warm.castShadow=false; scene.add(warm);
+    }
+
+    function setupControls() {
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = .07;
+      controls.screenSpacePanning = true;
+      controls.minDistance = 7;
+      controls.maxDistance = 35;
+      controls.maxPolarAngle = Math.PI * .49;
+      controls.target.set(VIEW_TARGET_X,VIEW_TARGET_Y,6.0);
+      controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
+      controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+    }
+
+    function moveCamera(position, target = new THREE.Vector3(VIEW_TARGET_X,VIEW_TARGET_Y,6.0), duration=.85) {
+      cameraTween = {
+        start: performance.now(), duration: duration*1000,
+        fromPos: camera.position.clone(), toPos: position.clone(),
+        fromTarget: controls.target.clone(), toTarget: target.clone()
+      };
+    }
+
+    function resetCamera(animateMove = true) {
+      camera.up.set(0,1,0);
+      camera.scale.set(1,1,1);
+      const p = new THREE.Vector3(14.6,17.5,-10.2); // 同时容纳上下两层的南侧鸟瞰
+      if (animateMove && camera) moveCamera(p);
+      else { camera.position.copy(p); controls?.target.set(VIEW_TARGET_X,VIEW_TARGET_Y,6.0); controls?.update(); }
+    }
+
+    function setupGUI() {
+      document.querySelectorAll("[data-view]").forEach(btn => btn.addEventListener("click", () => {
+        const v = btn.dataset.view;
+        if (v==="reset") resetCamera();
+        // 正俯视以 +Z（北侧）朝屏幕上方，与原始 CAD 图方向一致。
+        if (v==="top") {
+          camera.up.set(0,0,1);
+          camera.scale.set(1,1,1);
+          moveCamera(new THREE.Vector3(VIEW_TARGET_X,25,6.0),new THREE.Vector3(VIEW_TARGET_X,VIEW_TARGET_Y,6.0));
+        }
+        if (v==="se") {
+          camera.up.set(0,1,0);
+          camera.scale.set(1,1,1);
+          moveCamera(new THREE.Vector3(15,16,-5.5));
+        }
+        if (v==="sw") {
+          camera.up.set(0,1,0);
+          camera.scale.set(1,1,1);
+          moveCamera(new THREE.Vector3(-9,16,-5.5));
+        }
+      }));
+      const levelView = document.querySelector("#level-view");
+      levelView.addEventListener("change", () => {
+        state.level = levelView.value;
+        modelRoot.visible = state.level !== "upper";
+        upperLevelRoot.visible = state.level !== "ground";
+        const targetY = state.level === "ground"
+          ? .45
+          : state.level === "upper"
+            ? LEVEL_HEIGHT + .85
+            : VIEW_TARGET_Y;
+        moveCamera(camera.position.clone(),new THREE.Vector3(VIEW_TARGET_X,targetY,6.0),.48);
+      });
+      document.querySelectorAll("[data-toggle]").forEach(btn => btn.addEventListener("click", () => {
+        const key = btn.dataset.toggle; state[key] = !state[key];
+        btn.setAttribute("aria-pressed", String(state[key]));
+        if (key==="walls") {
+          wallsGroup.visible=state.walls;
+          windowsGroup.visible=state.walls;
+          doorsGroup.visible=state.walls;
+          if (upperGroups) {
+            upperGroups.walls.visible=state.walls;
+            upperGroups.windows.visible=state.walls;
+            upperGroups.doors.visible=state.walls;
+          }
+        }
+        if (key==="furniture") {
+          furnitureGroup.visible=state.furniture;
+          if (upperGroups?.furniture) upperGroups.furniture.visible=state.furniture;
+        }
+        if (key==="roof") {
+          roofGroup.visible=state.roof;
+          if (upperGroups?.roof) upperGroups.roof.visible=state.roof;
+        }
+        if (key==="dimensions") dimensionsGroup.visible=state.dimensions;
+        if (key==="rotate") controls.autoRotate=state.rotate;
+        if (key==="shadows") {
+          renderer.shadowMap.enabled=state.shadows;
+          shadowLight.castShadow=state.shadows;
+          scene.traverse(o => { if (o.isMesh) o.material.needsUpdate=true; });
+        }
+        if (key==="fullHeight") {
+          const scale = state.fullHeight ? 1 : PLAN.displayWallHeight/PLAN.wallHeight;
+          wallsGroup.scale.y=scale;
+          windowsGroup.scale.y=scale;
+          doorsGroup.scale.y=scale;
+          if (upperGroups) {
+            upperGroups.walls.scale.y=scale;
+            upperGroups.windows.scale.y=scale;
+            upperGroups.doors.scale.y=scale;
+          }
+        }
+      }));
+      // 默认半高墙，便于鸟瞰；墙体、门、窗必须同步缩放，保持洞口嵌合关系。
+      const initialWallScale = PLAN.displayWallHeight/PLAN.wallHeight;
+      wallsGroup.scale.y = initialWallScale;
+      windowsGroup.scale.y = initialWallScale;
+      doorsGroup.scale.y = initialWallScale;
+      if (upperGroups) {
+        upperGroups.walls.scale.y = initialWallScale;
+        upperGroups.windows.scale.y = initialWallScale;
+        upperGroups.doors.scale.y = initialWallScale;
+      }
+    }
+
+    function onResize() {
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+      renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    }
+
+    function updateCameraTween(now) {
+      if (!cameraTween) return;
+      let t = Math.min(1,(now-cameraTween.start)/cameraTween.duration);
+      t = 1-Math.pow(1-t,3);
+      camera.position.lerpVectors(cameraTween.fromPos,cameraTween.toPos,t);
+      controls.target.lerpVectors(cameraTween.fromTarget,cameraTween.toTarget,t);
+      if (t>=1) cameraTween=null;
+    }
+
+    function animate(now=performance.now()) {
+      requestAnimationFrame(animate);
+      updateCameraTween(now);
+      controls.autoRotateSpeed=.55;
+      controls.update(clock.getDelta());
+      renderer.render(scene,camera);
+    }
+
+    initScene();
+  </script>
+</body>
+</html>
